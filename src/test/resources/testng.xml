@@ -1,0 +1,8 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<suite name="ServeRest">
+    <test name="Produtos">
+        <classes>
+            <class name="com.db.serverest.tests.produto.ProdutoPostTest"/>
+        </classes>
+    </test>
+</suite>
