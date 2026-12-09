@@ -9,6 +9,10 @@ public final class ProdutoFactory {
     private ProdutoFactory() {
     }
 
+    public static String idInexistente() {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+    }
+
     public static ProdutoRequest produtoValido() {
         return ProdutoRequest.builder()
                 .nome("Produto_QA_" + UUID.randomUUID())

@@ -61,7 +61,7 @@ public class ProdutoPutTest extends BaseTest {
     public void deveCriarProdutoQuandoPutComIdInexistente() {
         ProdutoRequest novoProduto = ProdutoFactory.produtoValido();
 
-        String idGerado = adminClient().atualizar("idNovoInexistente", novoProduto)
+        String idGerado = adminClient().atualizar(ProdutoFactory.idInexistente(), novoProduto)
                 .then()
                 .statusCode(201)
                 .body("message", is("Cadastro realizado com sucesso"))
