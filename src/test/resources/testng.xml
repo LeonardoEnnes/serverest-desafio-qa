@@ -1,8 +1,11 @@
 <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
-<suite name="ServeRest">
-    <test name="Produtos">
+<suite name="ServeRest - Produtos API Suite">
+    <test name="Fluxo de Produtos">
         <classes>
             <class name="com.db.serverest.tests.produto.ProdutoPostTest"/>
+            <class name="com.db.serverest.tests.produto.ProdutoGetTest"/>
+            <class name="com.db.serverest.tests.produto.ProdutoPutTest"/>
+            <class name="com.db.serverest.tests.produto.ProdutoDeleteTest"/>
         </classes>
     </test>
 </suite>
