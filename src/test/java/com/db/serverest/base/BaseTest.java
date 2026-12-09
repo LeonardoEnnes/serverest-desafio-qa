@@ -1,59 +1,86 @@
 package com.db.serverest.base;
 
+import com.db.serverest.client.AuthClient;
+import com.db.serverest.client.UsuarioClient;
+import com.db.serverest.factory.UsuarioFactory;
+import com.db.serverest.models.request.LoginRequest;
+import com.db.serverest.models.request.UsuarioRequest;
 import io.restassured.RestAssured;
 import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 import org.testng.annotations.AfterSuite;
 import org.testng.annotations.BeforeSuite;
-import java.util.Map;
-import java.util.UUID;
-import static io.restassured.RestAssured.given;
+
 import static org.hamcrest.Matchers.notNullValue;
 
 public abstract class BaseTest {
 
     protected static RequestSpecification publicSpec;
     protected static RequestSpecification authSpec;
+    protected static RequestSpecification userSpec;
+
     private static String adminId;
+    private static String userId;
 
     @BeforeSuite
     public void setup() {
-        RestAssured.baseURI = "https://serverest.dev";
+        RestAssured.baseURI = System.getProperty("baseUrl", "https://serverest.dev");
+        RestAssured.enableLoggingOfRequestAndResponseIfValidationFails();
 
         publicSpec = new RequestSpecBuilder()
                 .setContentType(ContentType.JSON)
                 .setAccept(ContentType.JSON)
                 .build();
 
-        String email = "admin_" + UUID.randomUUID() + "@qa.com";
-        String senha = "teste";
+        UsuarioClient usuarioClient = new UsuarioClient(publicSpec);
+        AuthClient authClient = new AuthClient(publicSpec);
 
-        adminId = given().spec(publicSpec)
-                .body(Map.of("nome", "Admin QA", "email", email,
-                        "password", senha, "administrador", "true"))
-                .when().post("/usuarios")
-                .then().statusCode(201).body("_id", notNullValue())
-                .extract().path("_id");
+        UsuarioRequest admin = UsuarioFactory.adminValido();
+        adminId = criarUsuarioEExtrairId(usuarioClient, admin);
+        authSpec = criarSpecAutenticada(authClient, admin);
 
-        String token = given().spec(publicSpec)
-                .body(Map.of("email", email, "password", senha))
-                .when().post("/login")
-                .then().statusCode(200)
-                .extract().path("authorization");
+        UsuarioRequest userComum = UsuarioFactory.usuarioComumValido();
+        userId = criarUsuarioEExtrairId(usuarioClient, userComum);
+        userSpec = criarSpecAutenticada(authClient, userComum);
+    }
 
-        authSpec = new RequestSpecBuilder()
+    @AfterSuite(alwaysRun = true)
+    public void teardown() {
+        UsuarioClient usuarioClient = new UsuarioClient(publicSpec);
+        if (adminId != null) {
+            usuarioClient.excluir(adminId);
+        }
+        if (userId != null) {
+            usuarioClient.excluir(userId);
+        }
+    }
+
+    private String criarUsuarioEExtrairId(UsuarioClient client, UsuarioRequest usuario) {
+        return client.criar(usuario)
+                .then()
+                .statusCode(201)
+                .body("_id", notNullValue())
+                .extract()
+                .path("_id");
+    }
+
+    private RequestSpecification criarSpecAutenticada(AuthClient authClient, UsuarioRequest usuario) {
+        LoginRequest login = LoginRequest.builder()
+                .email(usuario.getEmail())
+                .password(usuario.getPassword())
+                .build();
+
+        String token = authClient.autenticar(login)
+                .then()
+                .statusCode(200)
+                .body("authorization", notNullValue())
+                .extract()
+                .path("authorization");
+
+        return new RequestSpecBuilder()
                 .addRequestSpecification(publicSpec)
                 .addHeader("Authorization", token)
                 .build();
-    }
-
-    @AfterSuite
-    public void teardown() {
-        if (adminId != null) {
-            given().spec(publicSpec)
-                    .pathParam("_id", adminId)
-                    .when().delete("/usuarios/{_id}");
-        }
     }
 }
