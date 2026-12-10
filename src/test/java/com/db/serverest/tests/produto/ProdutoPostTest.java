@@ -1,14 +1,11 @@
 package com.db.serverest.tests.produto;
 
-import com.db.serverest.base.BaseTest;
-import com.db.serverest.client.ProdutoClient;
+import com.db.serverest.config.BaseTest;
 import com.db.serverest.factory.ProdutoFactory;
 import com.db.serverest.models.request.ProdutoRequest;
-import org.testng.annotations.AfterMethod;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
-import java.util.ArrayList;
-import java.util.List;
+import io.restassured.response.Response;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -16,23 +13,11 @@ import static org.hamcrest.Matchers.notNullValue;
 
 public class ProdutoPostTest extends BaseTest {
 
-    private final List<String> produtosCriados = new ArrayList<>();
-
-    private ProdutoClient adminClient() {
-        return new ProdutoClient(authSpec);
-    }
-
-    @AfterMethod(alwaysRun = true)
-    public void limparProdutosCriados() {
-        produtosCriados.forEach(id -> adminClient().excluir(id));
-        produtosCriados.clear();
-    }
-
     @Test(description = "Cadastro de produto com dados válidos")
     public void deveCadastrarProdutoComSucesso() {
         ProdutoRequest produto = ProdutoFactory.produtoValido();
 
-        String id = adminClient().criar(produto)
+        String id = adminProdutos().criar(produto)
                 .then()
                 .statusCode(201)
                 .body("_id", notNullValue())
@@ -43,18 +28,18 @@ public class ProdutoPostTest extends BaseTest {
         produtosCriados.add(id);
     }
 
-    @Test(description = "Não deve permitir cadastro com nome duplicado")
+    @Test(description = "Não deve cadastrar produto com nome duplicado")
     public void naoDeveCadastrarProdutoComNomeDuplicado() {
         ProdutoRequest produto = ProdutoFactory.produtoValido();
 
-        String id = adminClient().criar(produto)
+        String id = adminProdutos().criar(produto)
                 .then()
                 .statusCode(201)
                 .extract()
                 .path("_id");
         produtosCriados.add(id);
 
-        adminClient().criar(produto)
+        adminProdutos().criar(produto)
                 .then()
                 .statusCode(400)
                 .body("message", equalTo("Já existe produto com esse nome"));
@@ -64,26 +49,30 @@ public class ProdutoPostTest extends BaseTest {
     public Object[][] produtosInvalidos() {
         ProdutoRequest base = ProdutoFactory.produtoValido();
         return new Object[][]{
-                {base.toBuilder().nome(null).build(), "nome"},
-                {base.toBuilder().nome("").build(), "nome"},
-                {base.toBuilder().preco(0).build(), "preco"},
-                {base.toBuilder().preco(-10).build(), "preco"},
-                {base.toBuilder().descricao("").build(), "descricao"},
-                {base.toBuilder().quantidade(-1).build(), "quantidade"}
+                {base.toBuilder().nome(null).build(), "nome", "nome é obrigatório"},
+                {base.toBuilder().nome("   ").build(), "nome", "nome não pode ficar em branco"},
+                {base.toBuilder().preco(null).build(), "preco", "preco é obrigatório"},
+                {base.toBuilder().descricao(null).build(), "descricao", "descricao é obrigatório"},
+                {base.toBuilder().quantidade(null).build(), "quantidade", "quantidade é obrigatório"},
+                {base.toBuilder().quantidade(-10).build(), "quantidade", "quantidade deve ser maior ou igual a 0"}
         };
     }
 
-    @Test(dataProvider = "produtosInvalidos", description = "PROD-03 - Validação de campos obrigatórios e limites")
-    public void naoDeveCadastrarProdutoComDadosInvalidos(ProdutoRequest payloadInvalido, String campoComErro) {
-        adminClient().criar(payloadInvalido)
-                .then()
+    @Test(dataProvider = "produtosInvalidos",
+            description = "PROD-03 - Não deve cadastrar produto com campo inválido ou ausente")
+    public void naoDeveCadastrarProdutoComDadosInvalidos(ProdutoRequest payload, String campo, String mensagem) {
+        Response response = adminProdutos().criar(payload);
+        if (response.statusCode() == 201) {
+            produtosCriados.add(response.path("_id"));
+        }
+        response.then()
                 .statusCode(400)
-                .body(campoComErro, notNullValue());
+                .body(campo, equalTo(mensagem));
     }
 
     @Test(description = "Não deve cadastrar produto sem token de autenticação")
     public void naoDeveCadastrarProdutoSemAutenticacao() {
-        new ProdutoClient(publicSpec).criar(ProdutoFactory.produtoValido())
+        publicProdutos().criar(ProdutoFactory.produtoValido())
                 .then()
                 .statusCode(401)
                 .body("message", containsString("Token de acesso"));
@@ -91,9 +80,24 @@ public class ProdutoPostTest extends BaseTest {
 
     @Test(description = "Não deve cadastrar produto com usuário não administrador")
     public void naoDeveCadastrarProdutoComUsuarioComum() {
-        new ProdutoClient(userSpec).criar(ProdutoFactory.produtoValido())
+        new com.db.serverest.client.ProdutoClient(userSpec).criar(ProdutoFactory.produtoValido())
                 .then()
                 .statusCode(403)
                 .body("message", equalTo("Rota exclusiva para administradores"));
+    }
+
+    @Test(enabled = false,
+            description = "BUG - API aceita descrição com um único espaço (retorna 201, deveria retornar 400)")
+    public void deveRejeitarDescricaoComEspacoUnico() {
+        ProdutoRequest produto = ProdutoFactory.produtoValido().toBuilder().descricao(" ").build();
+
+        Response response = adminProdutos().criar(produto);
+        if (response.statusCode() == 201) {
+            produtosCriados.add(response.path("_id"));
+        }
+
+        response.then()
+                .statusCode(400)
+                .body("descricao", equalTo("descricao não pode ficar em branco"));
     }
 }

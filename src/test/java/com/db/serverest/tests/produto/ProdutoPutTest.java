@@ -1,14 +1,11 @@
 package com.db.serverest.tests.produto;
 
-import com.db.serverest.base.BaseTest;
-import com.db.serverest.client.ProdutoClient;
+import com.db.serverest.config.BaseTest;
 import com.db.serverest.factory.ProdutoFactory;
 import com.db.serverest.models.request.ProdutoRequest;
-import org.testng.annotations.AfterMethod;
 import org.testng.annotations.Test;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
+import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -16,22 +13,10 @@ import static org.hamcrest.Matchers.notNullValue;
 
 public class ProdutoPutTest extends BaseTest {
 
-    private final List<String> produtosCriados = new ArrayList<>();
-
-    private ProdutoClient adminClient() {
-        return new ProdutoClient(authSpec);
-    }
-
-    @AfterMethod(alwaysRun = true)
-    public void limparProdutosCriados() {
-        produtosCriados.forEach(id -> adminClient().excluir(id));
-        produtosCriados.clear();
-    }
-
     @Test(description = "Atualizar produto existente com sucesso")
     public void deveAtualizarProdutoComSucesso() {
         ProdutoRequest original = ProdutoFactory.produtoValido();
-        String id = adminClient().criar(original)
+        String id = adminProdutos().criar(original)
                 .then()
                 .statusCode(201)
                 .extract()
@@ -44,14 +29,15 @@ public class ProdutoPutTest extends BaseTest {
                 .quantidade(20)
                 .build();
 
-        adminClient().atualizar(id, atualizado)
+        adminProdutos().atualizar(id, atualizado)
                 .then()
                 .statusCode(200)
                 .body("message", is("Registro alterado com sucesso"));
 
-        adminClient().buscarPorId(id)
+        adminProdutos().buscarPorId(id)
                 .then()
                 .statusCode(200)
+                .body(matchesJsonSchemaInClasspath("schemas/produto.json"))
                 .body("nome", equalTo(atualizado.getNome()))
                 .body("preco", equalTo(250))
                 .body("quantidade", equalTo(20));
@@ -59,9 +45,7 @@ public class ProdutoPutTest extends BaseTest {
 
     @Test(description = "Atualizar produto com ID inexistente deve criar novo registro")
     public void deveCriarProdutoQuandoPutComIdInexistente() {
-        ProdutoRequest novoProduto = ProdutoFactory.produtoValido();
-
-        String idGerado = adminClient().atualizar(ProdutoFactory.idInexistente(), novoProduto)
+        String idGerado = adminProdutos().atualizar(ProdutoFactory.idInexistente(), ProdutoFactory.produtoValido())
                 .then()
                 .statusCode(201)
                 .body("message", is("Cadastro realizado com sucesso"))
@@ -77,8 +61,8 @@ public class ProdutoPutTest extends BaseTest {
         ProdutoRequest produtoA = ProdutoFactory.produtoValido();
         ProdutoRequest produtoB = ProdutoFactory.produtoValido();
 
-        String idA = adminClient().criar(produtoA).then().statusCode(201).extract().path("_id");
-        String idB = adminClient().criar(produtoB).then().statusCode(201).extract().path("_id");
+        String idA = adminProdutos().criar(produtoA).then().statusCode(201).extract().path("_id");
+        String idB = adminProdutos().criar(produtoB).then().statusCode(201).extract().path("_id");
         produtosCriados.add(idA);
         produtosCriados.add(idB);
 
@@ -86,7 +70,7 @@ public class ProdutoPutTest extends BaseTest {
                 .nome(produtoA.getNome())
                 .build();
 
-        adminClient().atualizar(idB, conflito)
+        adminProdutos().atualizar(idB, conflito)
                 .then()
                 .statusCode(400)
                 .body("message", equalTo("Já existe produto com esse nome"));
@@ -94,7 +78,7 @@ public class ProdutoPutTest extends BaseTest {
 
     @Test(description = "Não deve atualizar produto sem autenticação")
     public void naoDeveAtualizarProdutoSemAutenticacao() {
-        new ProdutoClient(publicSpec).atualizar("qualquerId", ProdutoFactory.produtoValido())
+        publicProdutos().atualizar("qualquerId", ProdutoFactory.produtoValido())
                 .then()
                 .statusCode(401)
                 .body("message", containsString("Token de acesso"));
@@ -102,7 +86,7 @@ public class ProdutoPutTest extends BaseTest {
 
     @Test(description = "Não deve atualizar produto com usuário comum")
     public void naoDeveAtualizarProdutoComUsuarioComum() {
-        new ProdutoClient(userSpec).atualizar("qualquerId", ProdutoFactory.produtoValido())
+        new com.db.serverest.client.ProdutoClient(userSpec).atualizar("qualquerId", ProdutoFactory.produtoValido())
                 .then()
                 .statusCode(403)
                 .body("message", equalTo("Rota exclusiva para administradores"));
